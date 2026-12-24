@@ -4747,6 +4747,64 @@ async fn parent_group_binding_resolves_siblings_to_one_key() {
 
 #[tokio::test]
 #[serial_test::serial]
+async fn unbind_subagent_prefill_releases_only_subagent_prefill() {
+    let (runtime, mut host) = affinity_mode_host("subagent-prefill-unbind").await;
+    assert!(
+        !host.unbind_subagent_prefill,
+        "the switch is off unless the environment sets it"
+    );
+
+    let child = subagent_request("child-1", Some("parent-1"));
+    let root = subagent_request("parent-1", None);
+    let explicit = Some(AffinityTarget::worker(7));
+    let binding = |host: &RoutingHost,
+                   request: &SingleIn<PreprocessedRequest>,
+                   explicit: Option<AffinityTarget>,
+                   phase: RequestPhase| {
+        host.group_binding_id(request, explicit, phase)
+            .map(|id| id.as_str().to_string())
+    };
+    let group = parent_group_id("parent-1").as_str().to_string();
+
+    // Off: a subagent's prefill binds to its parent's own session.
+    assert_eq!(
+        binding(&host, &child, None, RequestPhase::Prefill).as_deref(),
+        Some("parent-1")
+    );
+
+    // Off and on: decode binds to the parent's group, and explicit targets and
+    // root requests never take a group binding.
+    for unbind in [false, true] {
+        host.unbind_subagent_prefill = unbind;
+        assert_eq!(
+            binding(&host, &child, None, RequestPhase::Decode).as_deref(),
+            Some(group.as_str()),
+            "decode binding with unbind={unbind}"
+        );
+        assert_eq!(
+            binding(&host, &child, None, RequestPhase::Aggregated).as_deref(),
+            Some(group.as_str()),
+            "aggregated binding with unbind={unbind}"
+        );
+        for phase in [
+            RequestPhase::Prefill,
+            RequestPhase::Decode,
+            RequestPhase::Aggregated,
+        ] {
+            assert_eq!(binding(&host, &child, explicit, phase), None);
+            assert_eq!(binding(&host, &root, None, phase), None);
+        }
+    }
+
+    // On: a subagent's prefill falls back to its own session.
+    host.unbind_subagent_prefill = true;
+    assert_eq!(binding(&host, &child, None, RequestPhase::Prefill), None);
+
+    runtime.shutdown();
+}
+
+#[tokio::test]
+#[serial_test::serial]
 async fn parent_group_binding_offers_siblings_the_committed_worker() {
     let workers = [7u64, 9]
         .into_iter()

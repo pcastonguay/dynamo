@@ -314,6 +314,9 @@ pub struct RoutingHost {
     session_affinity_mode: SessionAffinityMode,
     hosted_occupancy: Option<HostedOccupancy>,
     lora: Option<LoraRouting>,
+    /// Whether a subagent's prefill skips its parent's session binding; read from
+    /// `DYN_ROUTER_UNBIND_SUBAGENT_PREFILL` when the host is built. Off by default.
+    unbind_subagent_prefill: bool,
     /// Retains the shared client, overload state, and cancellation subtree for this host.
     ///
     /// Required for every mode except KV, where the [`KvRouter`] owns the client.
@@ -466,6 +469,12 @@ impl RoutingHost {
     /// parent's group for decode, while prefill uses the parent's own binding to reuse its cache.
     /// An explicit per-request target stays on the request's own session so
     /// it cannot be rejected against, or rebind, the group.
+    ///
+    /// With `DYN_ROUTER_UNBIND_SUBAGENT_PREFILL` set, a subagent's prefill returns `None` and
+    /// binds under its own session instead, so its first (often cold) prefill is placed by
+    /// normal selection rather than pinned to the parent's prefill worker. Selection still
+    /// credits cached prefix overlap, so a warm subagent turn keeps its locality. Decode is
+    /// unchanged.
     fn group_binding_id(
         &self,
         request: &SingleIn<PreprocessedRequest>,
@@ -478,6 +487,9 @@ impl RoutingHost {
         let agent = request.content().agent_context.as_ref()?;
         let parent_session_id = agent.parent_session_id.as_deref()?;
         let binding_id = if phase == RequestPhase::Prefill {
+            if self.unbind_subagent_prefill {
+                return None;
+            }
             let parent = parent_session_id.trim();
             if parent.is_empty() || parent == agent.session_id.trim() {
                 return None;
