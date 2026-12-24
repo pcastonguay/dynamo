@@ -883,6 +883,10 @@ pub mod router {
 
     /// Stale active-request cleanup guard in seconds; this is not a request timeout.
     pub const DYN_ROUTER_ACTIVE_REQUEST_EXPIRY_SECS: &str = "DYN_ROUTER_ACTIVE_REQUEST_EXPIRY_SECS";
+
+    /// When truthy, a subagent's prefill does not bind to its parent session's affinity; it binds
+    /// under its own session like a root request. Off by default.
+    pub const DYN_ROUTER_UNBIND_SUBAGENT_PREFILL: &str = "DYN_ROUTER_UNBIND_SUBAGENT_PREFILL";
 }
 
 /// Request plane transport environment variables
@@ -1331,6 +1335,7 @@ mod tests {
             router::DYN_ROUTER_QUEUE_POLICY,
             router::DYN_ROUTER_POLICY_CONFIG,
             router::DYN_ROUTER_ACTIVE_REQUEST_EXPIRY_SECS,
+            router::DYN_ROUTER_UNBIND_SUBAGENT_PREFILL,
             request_plane::DYN_REQUEST_PLANE,
             request_plane::DYN_REQUEST_PLANE_CODEC,
             response_plane::DYN_RESPONSE_PLANE,

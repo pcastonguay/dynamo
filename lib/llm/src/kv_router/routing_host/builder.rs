@@ -269,6 +269,9 @@ fn assemble(
         .as_ref()
         .map(AffinityCoordinator::mode)
         .unwrap_or_default();
+    let unbind_subagent_prefill = dynamo_runtime::config::env_is_truthy(
+        dynamo_runtime::config::environment_names::router::DYN_ROUTER_UNBIND_SUBAGENT_PREFILL,
+    );
     match inputs {
         PolicyInputs::Kv {
             kv_router,
@@ -287,6 +290,7 @@ fn assemble(
                 affinity,
                 hosted_occupancy: None,
                 lora: None,
+                unbind_subagent_prefill,
                 routing_context: load_context,
             })
         }
@@ -312,6 +316,7 @@ fn assemble(
                 affinity,
                 hosted_occupancy,
                 lora,
+                unbind_subagent_prefill,
                 routing_context: Some(load_context),
             })
         }
